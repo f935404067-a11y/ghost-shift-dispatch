@@ -1,0 +1,1 @@
+{"hooks":[{"action":"run `node --test tests/` and report failures before continuing","event":"fileSaved","fileMatch":"app.js","name":"test-on-save"},{"action":"check that tasks.md covers every user story; list any gap","event":"fileSaved","fileMatch":".kiro/specs/**/requirements.md","name":"spec-tasks-sync"}]}

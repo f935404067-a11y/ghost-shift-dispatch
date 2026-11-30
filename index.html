@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0a0f0a">
+<title>Ghost Shift · 修色派工调度台</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+</head>
+<body>
+<header>
+  <h1 data-i18n="appTitle">鬼班 · 修色派工</h1>
+  <span class="subtitle" data-i18n="subtitle">示例数据 · 离线可用</span>
+  <span class="badge" id="offlineBadge">在线</span>
+  <div class="langs">
+    <button data-lang="zh">中文</button>
+    <button data-lang="km">ខ្មែរ</button>
+    <button data-lang="en">English</button>
+  </div>
+</header>
+
+<nav class="tabs">
+  <button class="tab active" data-tab="dispatch" data-i18n="tabDispatch">派工板</button>
+  <button class="tab" data-tab="map" data-i18n="tabMap">地图路线</button>
+  <button class="tab" data-tab="colour" data-i18n="tabColour">调色配方本</button>
+  <button class="tab" data-tab="payroll" data-i18n="tabPayroll">计件工资</button>
+  <button class="tab" data-tab="quote" data-i18n="tabQuote">报价单</button>
+</nav>
+
+<main>
+  <!-- 1. Dispatch -->
+  <section class="panel active" id="panel-dispatch">
+    <h2 data-i18n="tomorrow">明日派工</h2>
+    <p><span data-i18n="tomorrowDate">派工日期</span>: <b id="dispatchDate">—</b> · 07:00 集合出发</p>
+    <div id="factoryList"></div>
+    <h3 data-i18n="unassigned">未分配工人</h3>
+    <div id="unassignedList"></div>
+  </section>
+
+  <!-- 2. Map -->
+  <section class="panel" id="panel-map">
+    <h2 data-i18n="tabMap">地图路线</h2>
+    <div id="map"></div>
+    <p class="muted" id="mapNote"></p>
+    <div class="card" id="mapFallback">
+      <h3 data-i18n="road">国道</h3>
+      <ul id="roadList"></ul>
+    </div>
+  </section>
+
+  <!-- 3. Colour Book -->
+  <section class="panel" id="panel-colour">
+    <h2 data-i18n="tabColour">调色配方本</h2>
+    <div class="card">
+      <h3 data-i18n="colourMixer">调色台</h3>
+      <label><span data-i18n="red">红</span> <input type="range" id="mixR" min="0" max="100" value="30"></label>
+      <label><span data-i18n="yellow">黄</span> <input type="range" id="mixY" min="0" max="100" value="30"></label>
+      <label><span data-i18n="blue">蓝</span> <input type="range" id="mixB" min="0" max="100" value="30"></label>
+      <label><span data-i18n="white">白</span> <input type="range" id="mixW" min="0" max="100" value="5"></label>
+      <label><span data-i18n="black">黑</span> <input type="range" id="mixK" min="0" max="100" value="5"></label>
+      <canvas id="swatch" width="600" height="120"></canvas>
+      <div class="swatch-row"><span id="swatchHex">#000000</span><span id="ratioText" class="muted"></span></div>
+      <label data-i18n="recipeName">配方名</label>
+      <input id="mixName" type="text" placeholder="如：藏青">
+      <label data-i18n="base">底色</label>
+      <input id="mixBase" type="text" placeholder="如：深蓝布">
+      <label data-i18n="pressNote">压色备注</label>
+      <input id="mixPress" type="text" data-i18n-ph="pressNotePh" placeholder="如：压色两遍，干后复核">
+      <div class="row"><button class="btn" id="saveRecipe" data-i18n="saveRecipe">保存配方</button></div>
+    </div>
+    <h3 data-i18n="savedRecipes">已存配方</h3>
+    <div id="recipeList"></div>
+  </section>
+
+  <!-- 4. Payroll -->
+  <section class="panel" id="panel-payroll">
+    <h2 data-i18n="tabPayroll">计件工资</h2>
+    <div class="card grid2">
+      <div>
+        <label data-i18n="pieceRate">计件单价 ($/件)</label>
+        <input type="number" id="pieceRate" min="0" step="0.01" value="0.08">
+      </div>
+      <div>
+        <label data-i18n="rateRmb">汇率 RMB / USD</label>
+        <input type="number" id="rateRmb" min="0" step="0.1" value="7.1">
+      </div>
+      <div>
+        <label data-i18n="rateKhr">汇率 KHR / USD</label>
+        <input type="number" id="rateKhr" min="0" step="100" value="4000">
+      </div>
+    </div>
+    <div class="card">
+      <table>
+        <thead><tr><th data-i18n="workers">工人</th><th data-i18n="skill">技能</th><th data-i18n="piecesDone">完成件数</th><th data-i18n="pay">工资</th></tr></thead>
+        <tbody id="payrollRows"></tbody>
+      </table>
+      <p class="big" id="payrollTotal"></p>
+    </div>
+  </section>
+
+  <!-- 5. Quote -->
+  <section class="panel" id="panel-quote">
+    <h2 data-i18n="tabQuote">报价单</h2>
+    <div class="card quote-box">
+      <label data-i18n="pieces">件数</label>
+      <input type="number" id="qPieces" min="0" step="1" value="1000">
+      <label data-i18n="unitPrice">单价 ($/件)</label>
+      <input type="number" id="qUnit" min="0" step="0.01" value="0.08">
+      <label><span data-i18n="depositRate">定金比例</span> (%)</label>
+      <input type="number" id="qDepositPct" min="0" max="100" step="5" value="30">
+      <p id="qSummary" class="muted"></p>
+      <p><span data-i18n="total">合计</span>: <span class="big" id="qTotal"></span></p>
+      <p><span data-i18n="deposit">定金</span>: <b id="qDepositVal"></b></p>
+      <p><span data-i18n="balance">尾款</span>: <b id="qBalance"></b></p>
+      <div class="row"><button class="btn" id="printQuote" data-i18n="print">打印报价单</button></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p data-i18n="sampleNote">全部为示例数据，无真实姓名、工厂与电话。</p>
+  <p data-i18n="kmNote">高棉语翻译未经母语者核对，仅供参考。</p>
+  <p>Ghost Shift v1 · localStorage: ghost-shift-v1 · USD 基准</p>
+</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
