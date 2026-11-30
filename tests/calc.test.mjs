@@ -8,6 +8,7 @@ import {
   driveMinutes,
   convertMoney,
   DEFAULT_RATES,
+  tomorrowStr,
 } from '../app.js';
 
 // --- Payroll: pay = pieces x rate ---------------------------------------
@@ -119,4 +120,34 @@ test('money: USD base converts to RMB and KHR with default rates', () => {
 test('drive time: 60 km at 40 km/h = 90 min', () => {
   assert.equal(driveMinutes(60), 90);
   assert.equal(driveMinutes(20), 30);
+});
+
+// --- tomorrowStr: local-timezone date, not UTC ------------------------------
+test('tomorrowStr: returns YYYY-MM-DD one day ahead of given date', () => {
+  // Basic arithmetic — a known Wednesday should return Thursday.
+  assert.equal(tomorrowStr(new Date('2025-01-14T12:00:00')), '2025-01-15');
+  assert.equal(tomorrowStr(new Date('2025-01-31T12:00:00')), '2025-02-01');
+  assert.equal(tomorrowStr(new Date('2024-02-28T12:00:00')), '2024-02-29'); // leap year
+  assert.equal(tomorrowStr(new Date('2024-12-31T12:00:00')), '2025-01-01');
+});
+
+test('tomorrowStr: format is always YYYY-MM-DD (10 chars)', () => {
+  for (let m = 0; m < 12; m++) {
+    const d = new Date(2025, m, 1, 12, 0, 0);
+    const s = tomorrowStr(d);
+    assert.match(s, /^\d{4}-\d{2}-\d{2}$/, `Bad format for month ${m}: ${s}`);
+  }
+});
+
+// Regression: UTC midnight bias must not bleed into local date.
+// At 2025-07-01T00:30:00 UTC+7 (= 2025-06-30T17:30:00Z),
+// tomorrowStr should still return 2025-07-02 (local next day),
+// NOT 2025-07-01 (UTC next day).
+test('tomorrowStr: UTC midnight bias does not corrupt local-tz date', () => {
+  // Simulate a Date whose UTC representation is "yesterday" vs local.
+  // We pass a Date constructed from a local midnight-ish timestamp.
+  // 2025-06-30T00:00:00 local → tomorrow local = 2025-07-01
+  const local = new Date(2025, 5, 30, 0, 30, 0); // June 30, 00:30 local
+  const result = tomorrowStr(local);
+  assert.equal(result, '2025-07-01');
 });

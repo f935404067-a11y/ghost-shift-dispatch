@@ -209,7 +209,12 @@ function loadState(seed) {
 
 function saveState() {
   if (!isBrowser) return;
-  localStorage.setItem(STORE_KEY, JSON.stringify(state));
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(state));
+  } catch (err) {
+    // QuotaExceededError or similar — keep in-memory state, skip persistence.
+    console.warn('Ghost Shift: localStorage write failed, state kept in memory only.', err);
+  }
 }
 
 function t(key) {
@@ -235,6 +240,9 @@ function renderAll() {
   document.querySelectorAll('[data-i18n]').forEach((n) => {
     n.textContent = t(n.dataset.i18n);
   });
+  document.querySelectorAll('[data-i18n-ph]').forEach((n) => {
+    n.placeholder = t(n.dataset.i18nPh);
+  });
   el('offlineBadge').textContent = navigator.onLine ? t('online') : t('offline');
   el('offlineBadge').classList.toggle('off', !navigator.onLine);
   renderDispatch();
@@ -244,10 +252,13 @@ function renderAll() {
   renderQuote();
 }
 
-function tomorrowStr() {
-  const d = new Date();
+export function tomorrowStr(now = new Date()) {
+  const d = new Date(now);
   d.setDate(d.getDate() + 1);
-  return d.toISOString().slice(0, 10);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
 
 function renderDispatch() {
@@ -286,7 +297,11 @@ function renderMapList() {
     `<li><b>${esc(f.road)}</b> — ${esc(f.name)} · ${f.km} ${t('km')} · ${t('driveTime')} ${driveMinutes(f.km)} ${t('min')}</li>`,
   ).join('');
   el('mapFallback').hidden = navigator.onLine && typeof L !== 'undefined';
-  el('mapNote').textContent = t('mapFallback');
+  if (navigator.onLine && typeof L !== 'undefined') {
+    el('mapNote').textContent = '';
+  } else {
+    el('mapNote').textContent = t('mapFallback');
+  }
   if (navigator.onLine && typeof L !== 'undefined' && !window._map) {
     window._map = L.map('map').setView([11.55, 104.92], 10);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -429,7 +444,14 @@ function bindEvents() {
     if (e.target.id === 'rateRmb') { state.rates.rmb = Math.max(0.01, parseFloat(e.target.value) || DEFAULT_RATES.rmb); saveState(); renderPayroll(); renderQuote(); return; }
     if (e.target.id === 'rateKhr') { state.rates.khr = Math.max(1, parseFloat(e.target.value) || DEFAULT_RATES.khr); saveState(); renderPayroll(); renderQuote(); return; }
     if (e.target.id === 'pieceRate') { state.pieceRate = Math.max(0, parseFloat(e.target.value) || 0); saveState(); renderPayroll(); return; }
-    if (['mixR', 'mixY', 'mixB', 'mixW', 'mixK'].includes(e.target.id)) { renderColour(); return; }
+    if (['mixR', 'mixY', 'mixB', 'mixW', 'mixK'].includes(e.target.id)) {
+      const keyMap = { mixR: 'r', mixY: 'y', mixB: 'b', mixW: 'white', mixK: 'black' };
+      state.mixer[keyMap[e.target.id]] = Math.max(0, Math.min(100, +e.target.value || 0));
+      saveState(); renderColour(); return;
+    }
+    if (e.target.id === 'mixBase') { state.mixer.base = e.target.value; saveState(); return; }
+    if (e.target.id === 'mixPress') { state.mixer.pressNote = e.target.value; saveState(); return; }
+    if (e.target.id === 'mixName') { state.mixer.name = e.target.value; saveState(); return; }
     if (e.target.id === 'qPieces') { state.quote.pieces = Math.max(0, parseInt(e.target.value, 10) || 0); saveState(); renderQuote(); return; }
     if (e.target.id === 'qUnit') { state.quote.unitPrice = Math.max(0, parseFloat(e.target.value) || 0); saveState(); renderQuote(); return; }
     if (e.target.id === 'qDepositPct') { state.quote.depositRate = Math.min(1, Math.max(0, (parseFloat(e.target.value) || 0) / 100)); saveState(); renderQuote(); }
@@ -463,6 +485,9 @@ async function init() {
   el('mixR').value = state.mixer.r; el('mixY').value = state.mixer.y;
   el('mixB').value = state.mixer.b; el('mixW').value = state.mixer.white;
   el('mixK').value = state.mixer.black;
+  el('mixBase').value = state.mixer.base || '';
+  el('mixPress').value = state.mixer.pressNote || '';
+  el('mixName').value = state.mixer.name || '';
   bindEvents();
   renderAll();
   if ('serviceWorker' in navigator) {
